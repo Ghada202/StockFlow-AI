@@ -1,0 +1,4011 @@
+﻿
+========== Notification.java ==========
+package com.stockflow.entity;
+import com.stockflow.enums.NotificationScope;
+import com.stockflow.enums.NotificationType;
+
+import jakarta.persistence.*;
+
+import lombok.*;
+
+import java.time.Instant;
+
+@Entity
+@Table(name = "notifications")
+@Getter
+@Setter
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+public class Notification {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "product_id")
+    private Product product;
+
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "warehouse_id")
+    private Warehouse warehouse;
+
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "transfer_id")
+    private StockTransfer transfer;
+
+
+    @Enumerated(EnumType.STRING)
+    @Column(
+            name = "scope",
+            nullable = false,
+            length = 20
+    )
+    @Builder.Default
+    private NotificationScope scope =
+            NotificationScope.GLOBAL;
+
+
+    @Enumerated(EnumType.STRING)
+    @Column(
+            name = "type",
+            nullable = false,
+            length = 50
+    )
+    private NotificationType type;
+
+
+    @Column(
+            name = "message",
+            nullable = false,
+            columnDefinition = "TEXT"
+    )
+    private String message;
+
+
+    @Column(
+            name = "resolved",
+            nullable = false
+    )
+    @Builder.Default
+    private boolean resolved = false;
+
+
+    @Column(
+            name = "created_at",
+            nullable = false,
+            updatable = false
+    )
+    private Instant createdAt;
+
+
+    @Column(name = "resolved_at")
+    private Instant resolvedAt;
+
+
+    @PrePersist
+    protected void onCreate() {
+
+        if (createdAt == null) {
+
+            createdAt = Instant.now();
+        }
+
+        if (scope == null) {
+
+            scope = NotificationScope.GLOBAL;
+        }
+    }
+
+
+    public void resolve() {
+
+        if (!resolved) {
+
+            resolved = true;
+
+            resolvedAt = Instant.now();
+        }
+    }
+
+
+    @Transient
+    public boolean isGlobalNotification() {
+
+        return scope == NotificationScope.GLOBAL;
+    }
+
+
+    @Transient
+    public boolean isWarehouseNotification() {
+
+        return scope == NotificationScope.WAREHOUSE;
+    }
+
+
+    @Transient
+    public boolean isTransferNotification() {
+
+        return scope == NotificationScope.TRANSFER;
+    }
+}
+
+========== NotificationMapper.java ==========
+package com.stockflow.mapper;
+
+import com.stockflow.dto.notification.NotificationResponse;
+
+import com.stockflow.entity.Notification;
+import com.stockflow.entity.Product;
+import com.stockflow.entity.Warehouse;
+import com.stockflow.entity.StockTransfer;
+
+import org.springframework.stereotype.Component;
+
+@Component
+public class NotificationMapper {
+
+    public NotificationResponse toResponse(
+            Notification notification
+    ) {
+
+        Product product =
+                notification.getProduct();
+
+        Warehouse warehouse =
+                notification.getWarehouse();
+
+        StockTransfer transfer =
+                notification.getTransfer();
+
+        return new NotificationResponse(
+
+                notification.getId(),
+
+                product != null
+                        ? product.getId()
+                        : null,
+
+                product != null
+                        ? product.getName()
+                        : null,
+
+                product != null
+                        ? product.getSku()
+                        : null,
+
+                notification.getType(),
+
+                notification.getMessage(),
+
+                notification.isResolved(),
+
+                notification.getCreatedAt(),
+
+                notification.getResolvedAt(),
+
+                notification.getScope(),
+
+                warehouse != null
+                        ? warehouse.getId()
+                        : null,
+
+                warehouse != null
+                        ? warehouse.getCode()
+                        : null,
+
+                warehouse != null
+                        ? warehouse.getName()
+                        : null,
+
+                transfer != null
+                        ? transfer.getId()
+                        : null,
+
+                transfer != null
+                        ? transfer.getReference()
+                        : null
+        );
+    }
+}
+
+========== NotificationRepository.java ==========
+package com.stockflow.repository;
+import com.stockflow.entity.Notification;
+
+import com.stockflow.enums.NotificationScope;
+import com.stockflow.enums.NotificationType;
+
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.jpa.repository.EntityGraph;
+
+import org.springframework.data.repository.query.Param;
+
+import java.util.List;
+import java.util.Optional;
+
+public interface NotificationRepository
+        extends JpaRepository<Notification, Long> {
+
+
+    // ==========================================
+    // NOTIFICATION HISTORY
+    // ==========================================
+
+    @EntityGraph(attributePaths = {
+            "product",
+            "warehouse",
+            "transfer"
+    })
+    List<Notification> findAllByOrderByCreatedAtDescIdDesc();
+
+
+    @EntityGraph(attributePaths = {
+            "product",
+            "warehouse",
+            "transfer"
+    })
+    List<Notification>
+    findByResolvedFalseOrderByCreatedAtDescIdDesc();
+
+
+    @EntityGraph(attributePaths = {
+            "product",
+            "warehouse",
+            "transfer"
+    })
+    List<Notification>
+    findByProductIdOrderByCreatedAtDescIdDesc(
+            Long productId
+    );
+
+
+    @EntityGraph(attributePaths = {
+            "product",
+            "warehouse",
+            "transfer"
+    })
+    Page<Notification> findByWarehouseId(
+            Long warehouseId,
+            Pageable pageable
+    );
+
+
+    @EntityGraph(attributePaths = {
+            "product",
+            "warehouse",
+            "transfer"
+    })
+    Page<Notification> findByTransferId(
+            Long transferId,
+            Pageable pageable
+    );
+
+
+    @EntityGraph(attributePaths = {
+            "product",
+            "warehouse",
+            "transfer"
+    })
+    Page<Notification> findByScope(
+            NotificationScope scope,
+            Pageable pageable
+    );
+
+
+    @EntityGraph(attributePaths = {
+            "product",
+            "warehouse",
+            "transfer"
+    })
+    Page<Notification> findByType(
+            NotificationType type,
+            Pageable pageable
+    );
+
+
+    @EntityGraph(attributePaths = {
+            "product",
+            "warehouse",
+            "transfer"
+    })
+    Page<Notification> findByResolvedFalse(
+            Pageable pageable
+    );
+
+
+    // ==========================================
+    // GLOBAL STOCK ALERT
+    // ==========================================
+
+    Optional<Notification>
+    findByProductIdAndScopeAndResolvedFalse(
+            Long productId,
+            NotificationScope scope
+    );
+
+
+    // ==========================================
+    // LOCAL STOCK ALERT
+    // ==========================================
+
+    Optional<Notification>
+    findByProductIdAndWarehouseIdAndScopeAndResolvedFalse(
+            Long productId,
+            Long warehouseId,
+            NotificationScope scope
+    );
+
+
+    // ==========================================
+    // TRANSFER NOTIFICATIONS
+    // ==========================================
+
+    Optional<Notification>
+    findByTransferIdAndType(
+            Long transferId,
+            NotificationType type
+    );
+
+
+    // ==========================================
+    // RESOLVE PRODUCT ALERTS
+    // ==========================================
+
+    List<Notification>
+    findByProductIdAndResolvedFalse(
+            Long productId
+    );
+
+
+    List<Notification>
+    findByWarehouseIdAndResolvedFalse(
+            Long warehouseId
+    );
+
+
+    // ==========================================
+    // COUNTERS
+    // ==========================================
+
+    long countByResolvedFalse();
+
+    long countByResolvedTrue();
+
+    long countByTypeAndResolvedFalse(
+            NotificationType type
+    );
+
+    long countByScopeAndResolvedFalse(
+            NotificationScope scope
+    );
+
+
+    // ==========================================
+    // ADVANCED SEARCH
+    // ==========================================
+
+    @EntityGraph(attributePaths = {
+            "product",
+            "warehouse",
+            "transfer"
+    })
+    @Query("""
+        SELECT n
+        FROM Notification n
+        WHERE (
+            :scope IS NULL
+            OR n.scope = :scope
+        )
+        AND (
+            :type IS NULL
+            OR n.type = :type
+        )
+        AND (
+            :resolved IS NULL
+            OR n.resolved = :resolved
+        )
+        """)
+    Page<Notification> searchNotifications(
+
+            @Param("scope")
+            NotificationScope scope,
+
+            @Param("type")
+            NotificationType type,
+
+            @Param("resolved")
+            Boolean resolved,
+
+            Pageable pageable
+    );
+    // ==========================================
+// LEGACY API COMPATIBILITY - V1 TO V4
+// ==========================================
+
+    @Query("""
+    SELECT n
+    FROM Notification n
+    WHERE n.product.id = :productId
+    AND n.resolved = false
+    AND n.scope = com.stockflow.enums.NotificationScope.GLOBAL
+    """)
+    Optional<Notification> findByProduct_IdAndResolvedFalse(
+            @Param("productId") Long productId
+    );
+}
+
+========== NotificationService.java ==========
+package com.stockflow.service;
+
+import com.stockflow.dto.notification.NotificationResponse;
+import com.stockflow.dto.notification.NotificationStatsResponse;
+
+import com.stockflow.entity.Notification;
+import com.stockflow.entity.Product;
+import com.stockflow.entity.Warehouse;
+import com.stockflow.entity.WarehouseStock;
+import com.stockflow.entity.StockTransfer;
+
+import com.stockflow.enums.NotificationScope;
+import com.stockflow.enums.NotificationType;
+import com.stockflow.enums.TransferStatus;
+
+import com.stockflow.exception.BusinessException;
+import com.stockflow.exception.ResourceNotFoundException;
+
+import com.stockflow.mapper.NotificationMapper;
+
+import com.stockflow.repository.NotificationRepository;
+import com.stockflow.repository.ProductRepository;
+import com.stockflow.repository.WarehouseRepository;
+import com.stockflow.repository.WarehouseStockRepository;
+import com.stockflow.repository.StockTransferRepository;
+
+import lombok.RequiredArgsConstructor;
+
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+
+import org.springframework.security.access.prepost.PreAuthorize;
+
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Isolation;
+
+import java.util.List;
+import java.util.Optional;
+
+@Service
+@RequiredArgsConstructor
+@Transactional(readOnly = true)
+public class NotificationService {
+
+    private final NotificationRepository
+            notificationRepository;
+
+    private final ProductRepository
+            productRepository;
+
+    private final WarehouseRepository
+            warehouseRepository;
+
+    private final WarehouseStockRepository
+            warehouseStockRepository;
+
+    private final StockTransferRepository
+            stockTransferRepository;
+
+    private final NotificationMapper
+            notificationMapper;
+
+
+    // ==========================================
+    // GLOBAL STOCK ALERT
+    // ==========================================
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void synchronizeStockAlert(
+            Product product
+    ) {
+
+        if (product == null || product.getId() == null) {
+
+            throw new BusinessException(
+                    "Valid product is required"
+            );
+        }
+
+        Product lockedProduct =
+                findProductForUpdate(product.getId());
+
+        // Archived products must not have
+        // unresolved stock notifications.
+
+        if (!lockedProduct.isActive()) {
+
+            resolveProductAlertsInternal(
+                    lockedProduct.getId()
+            );
+
+            return;
+        }
+
+        Optional<Notification> existing =
+                notificationRepository
+                        .findByProductIdAndScopeAndResolvedFalse(
+                                lockedProduct.getId(),
+                                NotificationScope.GLOBAL
+                        );
+
+        NotificationType requiredType =
+                determineGlobalNotificationType(
+                        lockedProduct
+                );
+
+        String message =
+                requiredType == null
+                        ? null
+                        : buildGlobalMessage(
+                        lockedProduct,
+                        requiredType
+                );
+
+        synchronizeAlert(
+
+                existing,
+
+                requiredType,
+
+                NotificationScope.GLOBAL,
+
+                lockedProduct,
+
+                null,
+
+                message
+        );
+    }
+
+
+    // ==========================================
+    // LOCAL WAREHOUSE STOCK ALERT
+    // ==========================================
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void synchronizeWarehouseStockAlert(
+            WarehouseStock warehouseStock
+    ) {
+
+        if (warehouseStock == null
+                || warehouseStock.getWarehouse() == null
+                || warehouseStock.getProduct() == null) {
+
+            throw new BusinessException(
+                    "Valid warehouse stock is required"
+            );
+        }
+
+        synchronizeWarehouseStockAlertInternal(
+
+                warehouseStock.getWarehouse().getId(),
+
+                warehouseStock.getProduct().getId()
+        );
+    }
+
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void synchronizeWarehouseStockAlert(
+            Long warehouseId,
+            Long productId
+    ) {
+
+        synchronizeWarehouseStockAlertInternal(
+                warehouseId,
+                productId
+        );
+    }
+
+
+    private void synchronizeWarehouseStockAlertInternal(
+            Long warehouseId,
+            Long productId
+    ) {
+
+        validateId(warehouseId, "Warehouse ID");
+
+        validateId(productId, "Product ID");
+
+        // Consistent lock order:
+        // Warehouse -> Product
+
+        Warehouse warehouse =
+                findWarehouseForUpdate(warehouseId);
+
+        Product product =
+                findProductForUpdate(productId);
+
+        Optional<Notification> existing =
+                notificationRepository
+                        .findByProductIdAndWarehouseIdAndScopeAndResolvedFalse(
+
+                                productId,
+
+                                warehouseId,
+
+                                NotificationScope.WAREHOUSE
+                        );
+
+        if (!warehouse.isActive()
+                || !product.isActive()) {
+
+            existing.ifPresent(
+                    this::resolveNotificationInternal
+            );
+
+            return;
+        }
+
+        Optional<WarehouseStock> stockOptional =
+                warehouseStockRepository
+                        .findByWarehouseIdAndProductId(
+                                warehouseId,
+                                productId
+                        );
+
+        if (stockOptional.isEmpty()) {
+
+            existing.ifPresent(
+                    this::resolveNotificationInternal
+            );
+
+            return;
+        }
+
+        WarehouseStock stock =
+                stockOptional.get();
+
+        NotificationType requiredType =
+                determineWarehouseNotificationType(
+                        stock
+                );
+
+        String message =
+                requiredType == null
+                        ? null
+                        : buildWarehouseMessage(
+                        stock,
+                        requiredType
+                );
+
+        synchronizeAlert(
+
+                existing,
+
+                requiredType,
+
+                NotificationScope.WAREHOUSE,
+
+                product,
+
+                warehouse,
+
+                message
+        );
+    }
+
+
+    // ==========================================
+    // SYNCHRONIZE ALERT WITHOUT DUPLICATES
+    // ==========================================
+
+    private void synchronizeAlert(
+
+            Optional<Notification> existing,
+
+            NotificationType requiredType,
+
+            NotificationScope scope,
+
+            Product product,
+
+            Warehouse warehouse,
+
+            String message
+
+    ) {
+
+        // Healthy stock:
+        // resolve any existing notification.
+
+        if (requiredType == null) {
+
+            existing.ifPresent(
+                    this::resolveNotificationInternal
+            );
+
+            return;
+        }
+
+        if (existing.isPresent()) {
+
+            Notification notification =
+                    existing.get();
+
+            // Same alert type:
+            // update the message, without duplication.
+
+            if (notification.getType() == requiredType) {
+
+                if (!message.equals(
+                        notification.getMessage()
+                )) {
+
+                    notification.setMessage(message);
+
+                    notificationRepository.save(
+                            notification
+                    );
+                }
+
+                return;
+            }
+
+            // Alert type has changed.
+            // Resolve previous notification first.
+
+            resolveNotificationInternal(notification);
+        }
+
+        // Create new alert.
+
+        Notification notification =
+                Notification.builder()
+
+                        .scope(scope)
+
+                        .type(requiredType)
+
+                        .product(product)
+
+                        .warehouse(warehouse)
+
+                        .message(message)
+
+                        .resolved(false)
+
+                        .build();
+
+        notificationRepository.saveAndFlush(
+                notification
+        );
+    }
+
+
+    // ==========================================
+    // DETERMINE GLOBAL ALERT TYPE
+    // ==========================================
+
+    private NotificationType
+    determineGlobalNotificationType(
+            Product product
+    ) {
+
+        int quantity = product.getQuantity();
+
+        int minStock = product.getMinStock();
+
+        if (quantity == 0) {
+
+            return NotificationType.OUT_OF_STOCK;
+        }
+
+        if (quantity <= minStock) {
+
+            return NotificationType.LOW_STOCK;
+        }
+
+        return null;
+    }
+
+
+    // ==========================================
+    // DETERMINE LOCAL ALERT TYPE
+    // ==========================================
+
+    private NotificationType
+    determineWarehouseNotificationType(
+            WarehouseStock stock
+    ) {
+
+        int quantity = stock.getQuantity();
+
+        int minStock = stock.getMinStock();
+
+        if (quantity == 0) {
+
+            return NotificationType
+                    .WAREHOUSE_OUT_OF_STOCK;
+        }
+
+        if (quantity <= minStock) {
+
+            return NotificationType
+                    .WAREHOUSE_LOW_STOCK;
+        }
+
+        return null;
+    }
+
+
+    // ==========================================
+    // TRANSFER CREATED
+    // ==========================================
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void notifyTransferCreated(
+            StockTransfer transfer
+    ) {
+
+        StockTransfer lockedTransfer =
+                lockTransfer(transfer);
+
+        if (lockedTransfer.getStatus()
+                != TransferStatus.PENDING) {
+
+            throw new BusinessException(
+                    "Transfer must be pending"
+            );
+        }
+
+        createTransferNotification(
+
+                lockedTransfer,
+
+                NotificationType.TRANSFER_PENDING,
+
+                "Stock transfer "
+                        + lockedTransfer.getReference()
+                        + " is pending from "
+                        + lockedTransfer
+                        .getSourceWarehouse()
+                        .getName()
+                        + " to "
+                        + lockedTransfer
+                        .getDestinationWarehouse()
+                        .getName()
+        );
+    }
+
+
+    // ==========================================
+    // TRANSFER COMPLETED
+    // ==========================================
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void notifyTransferCompleted(
+            StockTransfer transfer
+    ) {
+
+        StockTransfer lockedTransfer =
+                lockTransfer(transfer);
+
+        if (lockedTransfer.getStatus()
+                != TransferStatus.COMPLETED) {
+
+            throw new BusinessException(
+                    "Transfer must be completed"
+            );
+        }
+
+        resolvePendingTransferNotification(
+                lockedTransfer.getId()
+        );
+
+        createTransferNotification(
+
+                lockedTransfer,
+
+                NotificationType.TRANSFER_COMPLETED,
+
+                "Stock transfer "
+                        + lockedTransfer.getReference()
+                        + " completed successfully. "
+                        + "Transferred units: "
+                        + lockedTransfer.getTotalQuantity()
+        );
+    }
+
+
+    // ==========================================
+    // TRANSFER CANCELLED
+    // ==========================================
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void notifyTransferCancelled(
+            StockTransfer transfer
+    ) {
+
+        StockTransfer lockedTransfer =
+                lockTransfer(transfer);
+
+        if (lockedTransfer.getStatus()
+                != TransferStatus.CANCELLED) {
+
+            throw new BusinessException(
+                    "Transfer must be cancelled"
+            );
+        }
+
+        resolvePendingTransferNotification(
+                lockedTransfer.getId()
+        );
+
+        createTransferNotification(
+
+                lockedTransfer,
+
+                NotificationType.TRANSFER_CANCELLED,
+
+                "Stock transfer "
+                        + lockedTransfer.getReference()
+                        + " has been cancelled"
+        );
+    }
+
+
+    // ==========================================
+    // CREATE TRANSFER NOTIFICATION
+    // ==========================================
+
+    private void createTransferNotification(
+
+            StockTransfer transfer,
+
+            NotificationType type,
+
+            String message
+
+    ) {
+
+        boolean alreadyExists =
+                notificationRepository
+                        .findByTransferIdAndType(
+                                transfer.getId(),
+                                type
+                        )
+                        .isPresent();
+
+        // Transfer events are idempotent.
+
+        if (alreadyExists) {
+
+            return;
+        }
+
+        Notification notification =
+                Notification.builder()
+
+                        .scope(
+                                NotificationScope.TRANSFER
+                        )
+
+                        .type(type)
+
+                        .transfer(transfer)
+
+                        .message(message)
+
+                        .resolved(false)
+
+                        .build();
+
+        notificationRepository.saveAndFlush(
+                notification
+        );
+    }
+
+
+    private void resolvePendingTransferNotification(
+            Long transferId
+    ) {
+
+        notificationRepository
+                .findByTransferIdAndType(
+
+                        transferId,
+
+                        NotificationType.TRANSFER_PENDING
+                )
+
+                .ifPresent(
+                        this::resolveNotificationInternal
+                );
+    }
+
+
+    // ==========================================
+    // RESOLVE PRODUCT ALERTS
+    // ==========================================
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void resolveProductAlerts(
+            Long productId
+    ) {
+
+        Product product =
+                findProductForUpdate(productId);
+
+        if (product.isActive()) {
+
+            throw new BusinessException(
+                    "Product must be archived"
+            );
+        }
+
+        resolveProductAlertsInternal(productId);
+    }
+
+
+    private void resolveProductAlertsInternal(
+            Long productId
+    ) {
+
+        List<Notification> notifications =
+                notificationRepository
+                        .findByProductIdAndResolvedFalse(
+                                productId
+                        );
+
+        notifications.forEach(
+                Notification::resolve
+        );
+
+        notificationRepository.saveAll(
+                notifications
+        );
+
+        notificationRepository.flush();
+    }
+
+
+    // ==========================================
+    // RESOLVE WAREHOUSE ALERTS
+    // ==========================================
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void resolveWarehouseAlerts(
+            Long warehouseId
+    ) {
+
+        Warehouse warehouse =
+                findWarehouseForUpdate(warehouseId);
+
+        if (warehouse.isActive()) {
+
+            throw new BusinessException(
+                    "Warehouse must be archived"
+            );
+        }
+
+        List<Notification> notifications =
+                notificationRepository
+                        .findByWarehouseIdAndResolvedFalse(
+                                warehouseId
+                        );
+
+        // Acquire product locks in ascending order.
+        // This also serializes against product archiving.
+
+        notifications.stream()
+
+                .map(Notification::getProduct)
+
+                .filter(product -> product != null)
+
+                .map(Product::getId)
+
+                .distinct()
+
+                .sorted()
+
+                .forEach(this::findProductForUpdate);
+
+        // Reload unresolved notifications after locking.
+
+        List<Notification> currentNotifications =
+                notificationRepository
+                        .findByWarehouseIdAndResolvedFalse(
+                                warehouseId
+                        );
+
+        currentNotifications.forEach(
+                Notification::resolve
+        );
+
+        notificationRepository.saveAll(
+                currentNotifications
+        );
+
+        notificationRepository.flush();
+    }
+
+
+    // ==========================================
+    // RESOLVE INTERNAL NOTIFICATION
+    // ==========================================
+
+    private void resolveNotificationInternal(
+            Notification notification
+    ) {
+
+        if (notification.isResolved()) {
+
+            return;
+        }
+
+        notification.resolve();
+
+        // Flush before creating a replacement alert.
+        // Required by partial unique indexes.
+
+        notificationRepository.saveAndFlush(
+                notification
+        );
+    }
+
+
+    // ==========================================
+    // MANUAL ACKNOWLEDGEMENT
+    // ==========================================
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
+    public NotificationResponse resolve(
+            Long notificationId
+    ) {
+
+        Notification notification =
+                findNotification(notificationId);
+
+        if (notification.getScope()
+                != NotificationScope.TRANSFER) {
+
+            throw new BusinessException(
+                    "Stock alerts are resolved automatically"
+            );
+        }
+
+        if (notification.getType()
+                == NotificationType.TRANSFER_PENDING) {
+
+            throw new BusinessException(
+                    "Pending transfer alerts are resolved "
+                            + "when the transfer is completed "
+                            + "or cancelled"
+            );
+        }
+
+        lockTransfer(notification.getTransfer());
+
+        resolveNotificationInternal(notification);
+
+        return notificationMapper.toResponse(
+                notification
+        );
+    }
+
+
+    // Compatibility alias
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
+    public NotificationResponse resolveNotification(
+            Long notificationId
+    ) {
+
+        return resolve(notificationId);
+    }
+
+
+    // ==========================================
+    // GET ALL NOTIFICATIONS - LEGACY API
+    // ==========================================
+
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
+    public List<NotificationResponse> getAll() {
+
+        return notificationRepository
+
+                .findAllByOrderByCreatedAtDescIdDesc()
+
+                .stream()
+
+                .map(notificationMapper::toResponse)
+
+                .toList();
+    }
+
+
+    // ==========================================
+    // GET ALL NOTIFICATIONS - PAGINATION
+    // ==========================================
+
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
+    public Page<NotificationResponse> getAll(
+            Pageable pageable
+    ) {
+
+        return notificationRepository
+
+                .searchNotifications(
+                        null,
+                        null,
+                        null,
+                        pageable
+                )
+
+                .map(notificationMapper::toResponse);
+    }
+
+
+    // ==========================================
+    // GET UNRESOLVED NOTIFICATIONS
+    // ==========================================
+
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
+    public List<NotificationResponse> getUnresolved() {
+
+        return notificationRepository
+
+                .findByResolvedFalseOrderByCreatedAtDescIdDesc()
+
+                .stream()
+
+                .map(notificationMapper::toResponse)
+
+                .toList();
+    }
+
+
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
+    public Page<NotificationResponse> getUnresolved(
+            Pageable pageable
+    ) {
+
+        return notificationRepository
+
+                .findByResolvedFalse(pageable)
+
+                .map(notificationMapper::toResponse);
+    }
+
+
+    // ==========================================
+    // GET NOTIFICATION BY ID
+    // ==========================================
+
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
+    public NotificationResponse getById(
+            Long id
+    ) {
+
+        return notificationMapper.toResponse(
+                findNotification(id)
+        );
+    }
+
+
+    // ==========================================
+    // GET NOTIFICATIONS BY PRODUCT
+    // ==========================================
+
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
+    public List<NotificationResponse> getByProduct(
+            Long productId
+    ) {
+
+        validateId(productId, "Product ID");
+
+        if (!productRepository.existsById(productId)) {
+
+            throw new ResourceNotFoundException(
+                    "Product not found: " + productId
+            );
+        }
+
+        return notificationRepository
+
+                .findByProductIdOrderByCreatedAtDescIdDesc(
+                        productId
+                )
+
+                .stream()
+
+                .map(notificationMapper::toResponse)
+
+                .toList();
+    }
+
+
+    // ==========================================
+    // GET NOTIFICATIONS BY WAREHOUSE
+    // ==========================================
+
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
+    public Page<NotificationResponse> getByWarehouse(
+
+            Long warehouseId,
+
+            Pageable pageable
+
+    ) {
+
+        validateId(warehouseId, "Warehouse ID");
+
+        if (!warehouseRepository.existsById(warehouseId)) {
+
+            throw new ResourceNotFoundException(
+                    "Warehouse not found: " + warehouseId
+            );
+        }
+
+        return notificationRepository
+
+                .findByWarehouseId(
+                        warehouseId,
+                        pageable
+                )
+
+                .map(notificationMapper::toResponse);
+    }
+
+
+    // ==========================================
+    // GET NOTIFICATIONS BY TRANSFER
+    // ==========================================
+
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
+    public Page<NotificationResponse> getByTransfer(
+
+            Long transferId,
+
+            Pageable pageable
+
+    ) {
+
+        validateId(transferId, "Transfer ID");
+
+        if (!stockTransferRepository.existsById(transferId)) {
+
+            throw new ResourceNotFoundException(
+                    "Transfer not found: " + transferId
+            );
+        }
+
+        return notificationRepository
+
+                .findByTransferId(
+                        transferId,
+                        pageable
+                )
+
+                .map(notificationMapper::toResponse);
+    }
+
+
+    // ==========================================
+    // FILTER BY SCOPE
+    // ==========================================
+
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
+    public Page<NotificationResponse> getByScope(
+
+            NotificationScope scope,
+
+            Pageable pageable
+
+    ) {
+
+        if (scope == null) {
+
+            throw new BusinessException(
+                    "Notification scope is required"
+            );
+        }
+
+        return notificationRepository
+
+                .findByScope(
+                        scope,
+                        pageable
+                )
+
+                .map(notificationMapper::toResponse);
+    }
+
+
+    // ==========================================
+    // FILTER BY TYPE
+    // ==========================================
+
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
+    public Page<NotificationResponse> getByType(
+
+            NotificationType type,
+
+            Pageable pageable
+
+    ) {
+
+        if (type == null) {
+
+            throw new BusinessException(
+                    "Notification type is required"
+            );
+        }
+
+        return notificationRepository
+
+                .findByType(
+                        type,
+                        pageable
+                )
+
+                .map(notificationMapper::toResponse);
+    }
+
+
+    // ==========================================
+    // ADVANCED SEARCH
+    // ==========================================
+
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
+    public Page<NotificationResponse> search(
+
+            NotificationScope scope,
+
+            NotificationType type,
+
+            Boolean resolved,
+
+            Pageable pageable
+
+    ) {
+
+        return notificationRepository
+
+                .searchNotifications(
+                        scope,
+                        type,
+                        resolved,
+                        pageable
+                )
+
+                .map(notificationMapper::toResponse);
+    }
+
+
+    // ==========================================
+    // NOTIFICATION COUNTERS
+    // ==========================================
+
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
+    public long count() {
+
+        return notificationRepository.count();
+    }
+
+
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
+    public long countUnresolved() {
+
+        return notificationRepository
+                .countByResolvedFalse();
+    }
+
+
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
+    public long countGlobalUnresolved() {
+
+        return notificationRepository
+
+                .countByScopeAndResolvedFalse(
+                        NotificationScope.GLOBAL
+                );
+    }
+
+
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
+    public long countWarehouseUnresolved() {
+
+        return notificationRepository
+
+                .countByScopeAndResolvedFalse(
+                        NotificationScope.WAREHOUSE
+                );
+    }
+
+
+    // ==========================================
+    // NOTIFICATION STATISTICS
+    // ==========================================
+
+    @Transactional(
+            readOnly = true,
+            isolation = Isolation.REPEATABLE_READ
+    )
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
+    public NotificationStatsResponse getStats() {
+
+        return new NotificationStatsResponse(
+
+                notificationRepository.count(),
+
+                notificationRepository
+                        .countByResolvedFalse(),
+
+                notificationRepository
+                        .countByResolvedTrue(),
+
+                countOpenType(
+                        NotificationType.LOW_STOCK
+                ),
+
+                countOpenType(
+                        NotificationType.OUT_OF_STOCK
+                ),
+
+                countOpenType(
+                        NotificationType.WAREHOUSE_LOW_STOCK
+                ),
+
+                countOpenType(
+                        NotificationType.WAREHOUSE_OUT_OF_STOCK
+                ),
+
+                countOpenType(
+                        NotificationType.TRANSFER_PENDING
+                ),
+
+                countOpenType(
+                        NotificationType.TRANSFER_COMPLETED
+                ),
+
+                countOpenType(
+                        NotificationType.TRANSFER_CANCELLED
+                )
+        );
+    }
+
+
+    private long countOpenType(
+            NotificationType type
+    ) {
+
+        return notificationRepository
+
+                .countByTypeAndResolvedFalse(type);
+    }
+
+
+    // ==========================================
+    // BUILD GLOBAL ALERT MESSAGE
+    // ==========================================
+
+    private String buildGlobalMessage(
+
+            Product product,
+
+            NotificationType type
+
+    ) {
+
+        if (type == NotificationType.OUT_OF_STOCK) {
+
+            return "Product "
+                    + product.getName()
+                    + " (" + product.getSku() + ")"
+                    + " is globally out of stock";
+        }
+
+        return "Global low stock for "
+                + product.getName()
+                + " (" + product.getSku() + ")"
+                + ". Quantity: "
+                + product.getQuantity()
+                + ", minimum stock: "
+                + product.getMinStock();
+    }
+
+
+    // ==========================================
+    // BUILD WAREHOUSE ALERT MESSAGE
+    // ==========================================
+
+    private String buildWarehouseMessage(
+
+            WarehouseStock stock,
+
+            NotificationType type
+
+    ) {
+
+        String productName =
+                stock.getProduct().getName();
+
+        String warehouseName =
+                stock.getWarehouse().getName();
+
+        if (type ==
+                NotificationType.WAREHOUSE_OUT_OF_STOCK) {
+
+            return "Product "
+                    + productName
+                    + " is out of stock in "
+                    + warehouseName;
+        }
+
+        return "Low stock for "
+                + productName
+                + " in "
+                + warehouseName
+                + ". Quantity: "
+                + stock.getQuantity()
+                + ", minimum stock: "
+                + stock.getMinStock();
+    }
+
+
+    // ==========================================
+    // FIND NOTIFICATION
+    // ==========================================
+
+    private Notification findNotification(
+            Long id
+    ) {
+
+        validateId(id, "Notification ID");
+
+        return notificationRepository
+
+                .findById(id)
+
+                .orElseThrow(() ->
+                        new ResourceNotFoundException(
+                                "Notification not found: " + id
+                        )
+                );
+    }
+
+
+    // ==========================================
+    // LOCK PRODUCT
+    // ==========================================
+
+    private Product findProductForUpdate(
+            Long productId
+    ) {
+
+        validateId(productId, "Product ID");
+
+        return productRepository
+
+                .findByIdForUpdate(productId)
+
+                .orElseThrow(() ->
+                        new ResourceNotFoundException(
+                                "Product not found: "
+                                        + productId
+                        )
+                );
+    }
+
+
+    // ==========================================
+    // LOCK WAREHOUSE
+    // ==========================================
+
+    private Warehouse findWarehouseForUpdate(
+            Long warehouseId
+    ) {
+
+        validateId(warehouseId, "Warehouse ID");
+
+        return warehouseRepository
+
+                .findByIdForUpdate(warehouseId)
+
+                .orElseThrow(() ->
+                        new ResourceNotFoundException(
+                                "Warehouse not found: "
+                                        + warehouseId
+                        )
+                );
+    }
+
+
+    // ==========================================
+    // LOCK TRANSFER
+    // ==========================================
+
+    private StockTransfer lockTransfer(
+            StockTransfer transfer
+    ) {
+
+        if (transfer == null
+                || transfer.getId() == null) {
+
+            throw new BusinessException(
+                    "Valid transfer is required"
+            );
+        }
+
+        return stockTransferRepository
+
+                .findByIdForUpdate(transfer.getId())
+
+                .orElseThrow(() ->
+                        new ResourceNotFoundException(
+                                "Transfer not found: "
+                                        + transfer.getId()
+                        )
+                );
+    }
+
+
+    // ==========================================
+    // VALIDATE ID
+    // ==========================================
+
+    private void validateId(
+
+            Long id,
+
+            String fieldName
+
+    ) {
+
+        if (id == null || id <= 0) {
+
+            throw new BusinessException(
+                    fieldName + " must be positive"
+            );
+        }
+    }
+}
+
+========== StockTransferService.java ==========
+package com.stockflow.service;
+
+import com.stockflow.dto.transfer.StockTransferRequest;
+import com.stockflow.dto.transfer.StockTransferResponse;
+import com.stockflow.dto.transfer.StockTransferItemRequest;
+
+import com.stockflow.entity.StockTransfer;
+import com.stockflow.entity.StockTransferItem;
+import com.stockflow.entity.StockMovement;
+import com.stockflow.entity.Warehouse;
+import com.stockflow.entity.WarehouseStock;
+import com.stockflow.entity.Product;
+import com.stockflow.entity.User;
+
+import com.stockflow.enums.TransferStatus;
+import com.stockflow.enums.MovementType;
+
+import com.stockflow.exception.BusinessException;
+import com.stockflow.exception.ResourceNotFoundException;
+import com.stockflow.exception.InsufficientStockException;
+
+import com.stockflow.mapper.StockTransferMapper;
+
+import com.stockflow.repository.StockTransferRepository;
+import com.stockflow.repository.WarehouseRepository;
+import com.stockflow.repository.WarehouseStockRepository;
+import com.stockflow.repository.ProductRepository;
+import com.stockflow.repository.UserRepository;
+import com.stockflow.repository.StockMovementRepository;
+
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
+
+import lombok.RequiredArgsConstructor;
+
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+
+import org.springframework.security.access.prepost.PreAuthorize;
+
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.validation.annotation.Validated;
+
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.Locale;
+import java.util.Comparator;
+
+@Service
+@RequiredArgsConstructor
+@Validated
+@Transactional(readOnly = true)
+@PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
+public class StockTransferService {
+
+    private final StockTransferRepository stockTransferRepository;
+
+    private final WarehouseRepository warehouseRepository;
+
+    private final WarehouseStockRepository warehouseStockRepository;
+
+    private final ProductRepository productRepository;
+
+    private final UserRepository userRepository;
+
+    private final StockMovementRepository stockMovementRepository;
+
+    private final StockTransferMapper stockTransferMapper;
+
+    private final NotificationService notificationService;
+
+    private static final ZoneId TUNISIA_ZONE =
+            ZoneId.of("Africa/Tunis");
+
+    private static final int MAX_TRANSFER_ITEMS = 100;
+
+    private static final int MAX_PAGE_SIZE = 100;
+
+
+    // ==========================================
+    // CREATE STOCK TRANSFER
+    // ==========================================
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public StockTransferResponse create(
+            @NotNull @Valid StockTransferRequest request,
+            @NotNull @Positive Long userId
+    ) {
+
+        validateTransferRequest(request);
+
+        User user = findActiveUser(userId);
+
+        Long sourceId = request.sourceWarehouseId();
+
+        Long destinationId =
+                request.destinationWarehouseId();
+
+        // Lock warehouses in ascending ID order
+
+        Map<Long, Warehouse> warehouses =
+                lockWarehouses(sourceId, destinationId);
+
+        Warehouse sourceWarehouse =
+                warehouses.get(sourceId);
+
+        Warehouse destinationWarehouse =
+                warehouses.get(destinationId);
+
+        // Lock products in ascending ID order
+
+        List<Long> productIds = request.items()
+                .stream()
+                .map(StockTransferItemRequest::productId)
+                .sorted()
+                .toList();
+
+        Map<Long, Product> products =
+                lockProducts(productIds);
+
+        // Generate unique transfer reference
+
+        String reference = generateReference();
+
+        StockTransfer transfer =
+                stockTransferMapper.toEntity(
+                        request,
+                        sourceWarehouse,
+                        destinationWarehouse,
+                        user,
+                        reference
+                );
+
+        // Process transfer items in product ID order
+
+        List<StockTransferItemRequest> sortedItems =
+                request.items()
+                        .stream()
+                        .sorted(Comparator.comparing(
+                                StockTransferItemRequest::productId
+                        ))
+                        .toList();
+
+        for (StockTransferItemRequest itemRequest : sortedItems) {
+
+            Product product =
+                    products.get(itemRequest.productId());
+
+            WarehouseStock sourceStock =
+                    findSourceStockForUpdate(
+                            sourceId,
+                            product.getId()
+                    );
+
+            validateAvailableStock(
+                    sourceStock,
+                    itemRequest.quantity(),
+                    product
+            );
+
+            StockTransferItem item =
+                    stockTransferMapper.toItemEntity(
+                            itemRequest,
+                            product
+                    );
+
+            transfer.addItem(item);
+        }
+
+        // PENDING transfer: no stock modification
+
+        StockTransfer savedTransfer =
+                stockTransferRepository
+                        .saveAndFlush(transfer);
+
+        return stockTransferMapper.toResponse(
+                savedTransfer
+        );
+    }
+
+
+    // ==========================================
+    // COMPLETE STOCK TRANSFER
+    // ==========================================
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public StockTransferResponse complete(
+            @NotNull @Positive Long transferId,
+            @NotNull @Positive Long userId
+    ) {
+
+        User user = findActiveUser(userId);
+
+        // 1. Lock transfer
+
+        StockTransfer transfer =
+                findTransferForUpdate(transferId);
+
+        validatePendingTransfer(transfer);
+
+        Long sourceId =
+                transfer.getSourceWarehouse().getId();
+
+        Long destinationId =
+                transfer.getDestinationWarehouse().getId();
+
+        // 2. Lock warehouses
+
+        Map<Long, Warehouse> warehouses =
+                lockWarehouses(sourceId, destinationId);
+
+        Warehouse sourceWarehouse =
+                warehouses.get(sourceId);
+
+        Warehouse destinationWarehouse =
+                warehouses.get(destinationId);
+
+        // 3. Sort transfer items
+
+        List<StockTransferItem> items =
+                transfer.getItems()
+                        .stream()
+                        .sorted(Comparator.comparing(
+                                item -> item.getProduct().getId()
+                        ))
+                        .toList();
+
+        if (items.isEmpty()) {
+
+            throw new BusinessException(
+                    "Transfer contains no products"
+            );
+        }
+
+        // 4. Lock all products before changing stock
+
+        List<Long> productIds = items.stream()
+                .map(item -> item.getProduct().getId())
+                .distinct()
+                .sorted()
+                .toList();
+
+        if (productIds.size() != items.size()) {
+
+            throw new BusinessException(
+                    "Transfer contains duplicate products"
+            );
+        }
+
+        Map<Long, Product> products =
+                lockProducts(productIds);
+
+        // 5. Execute all transfer items
+
+        for (StockTransferItem item : items) {
+
+            Product product =
+                    products.get(item.getProduct().getId());
+
+            executeTransferItem(
+                    transfer,
+                    product,
+                    sourceWarehouse,
+                    destinationWarehouse,
+                    item.getQuantity(),
+                    user
+            );
+        }
+
+        // 6. Complete transfer
+
+        transfer.setStatus(
+                TransferStatus.COMPLETED
+        );
+
+        transfer.setCompletedBy(user);
+
+        transfer.setCompletedAt(
+                Instant.now()
+        );
+
+        transfer.setCancelledAt(null);
+
+        StockTransfer completedTransfer =
+                stockTransferRepository
+                        .saveAndFlush(transfer);
+
+        return stockTransferMapper.toResponse(
+                completedTransfer
+        );
+    }
+
+
+    // ==========================================
+    // EXECUTE ONE TRANSFER ITEM
+    // ==========================================
+
+    private void executeTransferItem(
+            StockTransfer transfer,
+            Product product,
+            Warehouse sourceWarehouse,
+            Warehouse destinationWarehouse,
+            Integer quantity,
+            User user
+    ) {
+
+        if (quantity == null || quantity <= 0) {
+
+            throw new BusinessException(
+                    "Transfer quantity must be positive"
+            );
+        }
+
+        Long productId = product.getId();
+
+        Long sourceId = sourceWarehouse.getId();
+
+        Long destinationId =
+                destinationWarehouse.getId();
+
+        // Verify existing global stock consistency
+
+        long globalQuantityBefore =
+                warehouseStockRepository
+                        .sumQuantityByProduct(productId);
+
+        if (globalQuantityBefore != product.getQuantity()) {
+
+            throw new BusinessException(
+                    "Global stock is inconsistent for product: "
+                            + product.getSku()
+            );
+        }
+
+        // Lock stock rows in warehouse ID order
+
+        WarehouseStock sourceStock;
+
+        WarehouseStock destinationStock;
+
+        if (sourceId.compareTo(destinationId) < 0) {
+
+            sourceStock =
+                    findSourceStockForUpdate(
+                            sourceId,
+                            productId
+                    );
+
+            destinationStock =
+                    findOrCreateDestinationStock(
+                            destinationWarehouse,
+                            product
+                    );
+
+        } else {
+
+            destinationStock =
+                    findOrCreateDestinationStock(
+                            destinationWarehouse,
+                            product
+                    );
+
+            sourceStock =
+                    findSourceStockForUpdate(
+                            sourceId,
+                            productId
+                    );
+        }
+
+        // Validate source stock again
+
+        validateAvailableStock(
+                sourceStock,
+                quantity,
+                product
+        );
+
+        int sourcePrevious =
+                sourceStock.getQuantity();
+
+        int destinationPrevious =
+                destinationStock.getQuantity();
+
+        int sourceNew =
+                sourcePrevious - quantity;
+
+        long destinationResult =
+                (long) destinationPrevious + quantity;
+
+        // Prevent integer overflow
+
+        if (destinationResult > Integer.MAX_VALUE) {
+
+            throw new BusinessException(
+                    "Destination stock exceeds maximum quantity"
+            );
+        }
+
+        int destinationNew =
+                (int) destinationResult;
+
+        // Update source and destination
+
+        sourceStock.setQuantity(sourceNew);
+
+        destinationStock.setQuantity(destinationNew);
+
+        warehouseStockRepository.saveAll(
+                List.of(sourceStock, destinationStock)
+        );
+
+        warehouseStockRepository.flush();
+
+        // Generate OUT movement
+
+        StockMovement outMovement =
+                createTransferMovement(
+                        transfer,
+                        product,
+                        sourceWarehouse,
+                        user,
+                        MovementType.OUT,
+                        quantity,
+                        sourcePrevious,
+                        sourceNew
+                );
+
+        // Generate IN movement
+
+        StockMovement inMovement =
+                createTransferMovement(
+                        transfer,
+                        product,
+                        destinationWarehouse,
+                        user,
+                        MovementType.IN,
+                        quantity,
+                        destinationPrevious,
+                        destinationNew
+                );
+
+        stockMovementRepository.saveAll(
+                List.of(outMovement, inMovement)
+        );
+
+        stockMovementRepository.flush();
+
+        // Verify that global quantity remains unchanged
+
+        long globalQuantityAfter =
+                warehouseStockRepository
+                        .sumQuantityByProduct(productId);
+
+        if (globalQuantityBefore != globalQuantityAfter) {
+
+            throw new BusinessException(
+                    "Transfer changed global stock unexpectedly"
+            );
+        }
+
+        if (globalQuantityAfter != product.getQuantity()) {
+
+            throw new BusinessException(
+                    "Global stock synchronization failed"
+            );
+        }
+
+        // Global quantity is unchanged.
+        // Keep the existing global notification consistent.
+
+        notificationService.synchronizeStockAlert(product);
+    }
+
+
+    // ==========================================
+    // CREATE TRANSFER MOVEMENT
+    // ==========================================
+
+    private StockMovement createTransferMovement(
+            StockTransfer transfer,
+            Product product,
+            Warehouse warehouse,
+            User user,
+            MovementType type,
+            Integer quantity,
+            Integer previousQuantity,
+            Integer newQuantity
+    ) {
+
+        String reason =
+                "Warehouse transfer: "
+                        + transfer.getReference();
+
+        return StockMovement.builder()
+
+                .product(product)
+
+                .warehouse(warehouse)
+
+                .transfer(transfer)
+
+                .user(user)
+
+                .type(type)
+
+                .quantity(quantity)
+
+                .previousQuantity(previousQuantity)
+
+                .newQuantity(newQuantity)
+
+                .reason(reason)
+
+                .build();
+    }
+
+
+    // ==========================================
+    // CANCEL TRANSFER
+    // ==========================================
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public StockTransferResponse cancel(
+            @NotNull @Positive Long transferId,
+            @NotNull @Positive Long userId
+    ) {
+
+        findActiveUser(userId);
+
+        StockTransfer transfer =
+                findTransferForUpdate(transferId);
+
+        validatePendingTransfer(transfer);
+
+        transfer.setStatus(
+                TransferStatus.CANCELLED
+        );
+
+        transfer.setCancelledAt(
+                Instant.now()
+        );
+
+        transfer.setCompletedAt(null);
+
+        transfer.setCompletedBy(null);
+
+        StockTransfer cancelledTransfer =
+                stockTransferRepository
+                        .saveAndFlush(transfer);
+
+        return stockTransferMapper.toResponse(
+                cancelledTransfer
+        );
+    }
+
+
+    // ==========================================
+    // GET TRANSFER BY ID
+    // ==========================================
+
+    public StockTransferResponse getById(
+            @NotNull @Positive Long id
+    ) {
+
+        StockTransfer transfer =
+                stockTransferRepository
+                        .findById(id)
+                        .orElseThrow(() ->
+                                new ResourceNotFoundException(
+                                        "Transfer not found: " + id
+                                )
+                        );
+
+        return stockTransferMapper.toResponse(
+                transfer
+        );
+    }
+
+
+    // ==========================================
+    // GET TRANSFER BY REFERENCE
+    // ==========================================
+
+    public StockTransferResponse getByReference(
+            String reference
+    ) {
+
+        if (reference == null || reference.isBlank()) {
+
+            throw new BusinessException(
+                    "Transfer reference is required"
+            );
+        }
+
+        String normalizedReference =
+                reference.trim()
+                        .toUpperCase(Locale.ROOT);
+
+        StockTransfer transfer =
+                stockTransferRepository
+                        .findByReference(normalizedReference)
+                        .orElseThrow(() ->
+                                new ResourceNotFoundException(
+                                        "Transfer not found: "
+                                                + normalizedReference
+                                )
+                        );
+
+        return stockTransferMapper.toResponse(
+                transfer
+        );
+    }
+
+
+    // ==========================================
+    // GET ALL TRANSFERS
+    // ==========================================
+
+    public Page<StockTransferResponse> getAll(
+            Pageable pageable
+    ) {
+
+        return stockTransferRepository
+                .findAll(normalizePageable(pageable))
+                .map(stockTransferMapper::toResponse);
+    }
+
+
+    // ==========================================
+    // GET TRANSFERS BY STATUS
+    // ==========================================
+
+    public Page<StockTransferResponse> getByStatus(
+            @NotNull TransferStatus status,
+            Pageable pageable
+    ) {
+
+        return stockTransferRepository
+                .findByStatus(
+                        status,
+                        normalizePageable(pageable)
+                )
+                .map(stockTransferMapper::toResponse);
+    }
+
+
+    // ==========================================
+    // GET TRANSFERS BY WAREHOUSE
+    // ==========================================
+
+    public Page<StockTransferResponse> getByWarehouse(
+            @NotNull @Positive Long warehouseId,
+            Pageable pageable
+    ) {
+
+        if (!warehouseRepository.existsById(warehouseId)) {
+
+            throw new ResourceNotFoundException(
+                    "Warehouse not found: " + warehouseId
+            );
+        }
+
+        return stockTransferRepository
+                .findByWarehouse(
+                        warehouseId,
+                        normalizePageable(pageable)
+                )
+                .map(stockTransferMapper::toResponse);
+    }
+
+
+    // ==========================================
+    // GET TRANSFERS BY USER
+    // ==========================================
+
+    public Page<StockTransferResponse> getByUser(
+            @NotNull @Positive Long userId,
+            Pageable pageable
+    ) {
+
+        if (!userRepository.existsById(userId)) {
+
+            throw new ResourceNotFoundException(
+                    "User not found: " + userId
+            );
+        }
+
+        return stockTransferRepository
+                .findByUserId(
+                        userId,
+                        normalizePageable(pageable)
+                )
+                .map(stockTransferMapper::toResponse);
+    }
+
+
+    // ==========================================
+    // COUNT TRANSFERS
+    // ==========================================
+
+    public long countAll() {
+
+        return stockTransferRepository.count();
+    }
+
+    public long countByStatus(
+            @NotNull TransferStatus status
+    ) {
+
+        return stockTransferRepository
+                .countByStatus(status);
+    }
+
+    public long countPending() {
+
+        return countByStatus(
+                TransferStatus.PENDING
+        );
+    }
+
+    public long countCompleted() {
+
+        return countByStatus(
+                TransferStatus.COMPLETED
+        );
+    }
+
+    public long countCancelled() {
+
+        return countByStatus(
+                TransferStatus.CANCELLED
+        );
+    }
+
+
+    // ==========================================
+    // GENERATE UNIQUE REFERENCE
+    // ==========================================
+
+    private String generateReference() {
+
+        int year =
+                LocalDate.now(TUNISIA_ZONE)
+                        .getYear();
+
+        String uniquePart =
+                UUID.randomUUID()
+                        .toString()
+                        .replace("-", "")
+                        .toUpperCase(Locale.ROOT);
+
+        return "TRF-" + year + "-" + uniquePart;
+    }
+
+
+    // ==========================================
+    // LOCK WAREHOUSES
+    // ==========================================
+
+    private Map<Long, Warehouse> lockWarehouses(
+            Long sourceId,
+            Long destinationId
+    ) {
+
+        if (sourceId.equals(destinationId)) {
+
+            throw new BusinessException(
+                    "Source and destination warehouses must be different"
+            );
+        }
+
+        List<Long> warehouseIds =
+                List.of(sourceId, destinationId)
+                        .stream()
+                        .sorted()
+                        .toList();
+
+        Map<Long, Warehouse> warehouses =
+                new HashMap<>();
+
+        for (Long warehouseId : warehouseIds) {
+
+            Warehouse warehouse =
+                    warehouseRepository
+                            .findByIdForUpdate(warehouseId)
+                            .orElseThrow(() ->
+                                    new ResourceNotFoundException(
+                                            "Warehouse not found: "
+                                                    + warehouseId
+                                    )
+                            );
+
+            if (!warehouse.isActive()) {
+
+                throw new BusinessException(
+                        "Warehouse is archived: "
+                                + warehouse.getCode()
+                );
+            }
+
+            warehouses.put(
+                    warehouseId,
+                    warehouse
+            );
+        }
+
+        return warehouses;
+    }
+
+
+    // ==========================================
+    // LOCK PRODUCTS
+    // ==========================================
+
+    private Map<Long, Product> lockProducts(
+            List<Long> productIds
+    ) {
+
+        Map<Long, Product> products =
+                new HashMap<>();
+
+        List<Long> sortedIds = productIds.stream()
+                .distinct()
+                .sorted()
+                .toList();
+
+        for (Long productId : sortedIds) {
+
+            Product product =
+                    productRepository
+                            .findByIdForUpdate(productId)
+                            .orElseThrow(() ->
+                                    new ResourceNotFoundException(
+                                            "Product not found: "
+                                                    + productId
+                                    )
+                            );
+
+            if (!product.isActive()) {
+
+                throw new BusinessException(
+                        "Product is archived: "
+                                + product.getSku()
+                );
+            }
+
+            products.put(productId, product);
+        }
+
+        return products;
+    }
+
+
+    // ==========================================
+    // FIND SOURCE STOCK WITH LOCK
+    // ==========================================
+
+    private WarehouseStock findSourceStockForUpdate(
+            Long warehouseId,
+            Long productId
+    ) {
+
+        return warehouseStockRepository
+                .findStockForUpdate(
+                        warehouseId,
+                        productId
+                )
+                .orElseThrow(() ->
+                        new InsufficientStockException(
+                                "Product has no stock in source warehouse"
+                        )
+                );
+    }
+
+
+    // ==========================================
+    // FIND OR CREATE DESTINATION STOCK
+    // ==========================================
+
+    private WarehouseStock findOrCreateDestinationStock(
+            Warehouse warehouse,
+            Product product
+    ) {
+
+        return warehouseStockRepository
+                .findStockForUpdate(
+                        warehouse.getId(),
+                        product.getId()
+                )
+                .orElseGet(() -> {
+
+                    WarehouseStock stock =
+                            WarehouseStock.builder()
+
+                                    .warehouse(warehouse)
+
+                                    .product(product)
+
+                                    .quantity(0)
+
+                                    .minStock(product.getMinStock())
+
+                                    .build();
+
+                    return warehouseStockRepository
+                            .saveAndFlush(stock);
+                });
+    }
+
+
+    // ==========================================
+    // VALIDATE AVAILABLE STOCK
+    // ==========================================
+
+    private void validateAvailableStock(
+            WarehouseStock stock,
+            Integer requestedQuantity,
+            Product product
+    ) {
+
+        if (requestedQuantity == null
+                || requestedQuantity <= 0) {
+
+            throw new BusinessException(
+                    "Transfer quantity must be positive"
+            );
+        }
+
+        if (stock.getQuantity() < requestedQuantity) {
+
+            throw new InsufficientStockException(
+                    "Insufficient stock for product "
+                            + product.getSku()
+                            + ". Available: "
+                            + stock.getQuantity()
+                            + ", requested: "
+                            + requestedQuantity
+            );
+        }
+    }
+
+
+    // ==========================================
+    // FIND TRANSFER WITH LOCK
+    // ==========================================
+
+    private StockTransfer findTransferForUpdate(
+            Long id
+    ) {
+
+        return stockTransferRepository
+                .findByIdForUpdate(id)
+                .orElseThrow(() ->
+                        new ResourceNotFoundException(
+                                "Transfer not found: " + id
+                        )
+                );
+    }
+
+
+    // ==========================================
+    // VALIDATE PENDING STATUS
+    // ==========================================
+
+    private void validatePendingTransfer(
+            StockTransfer transfer
+    ) {
+
+        if (transfer.getStatus()
+                != TransferStatus.PENDING) {
+
+            throw new BusinessException(
+                    "Only pending transfers can be modified. "
+                            + "Current status: "
+                            + transfer.getStatus()
+            );
+        }
+    }
+
+
+    // ==========================================
+    // VALIDATE TRANSFER REQUEST
+    // ==========================================
+
+    private void validateTransferRequest(
+            StockTransferRequest request
+    ) {
+
+        if (request.sourceWarehouseId() == null
+                || request.destinationWarehouseId() == null) {
+
+            throw new BusinessException(
+                    "Source and destination warehouses are required"
+            );
+        }
+
+        if (request.sourceWarehouseId() <= 0
+                || request.destinationWarehouseId() <= 0) {
+
+            throw new BusinessException(
+                    "Warehouse IDs must be positive"
+            );
+        }
+
+        if (request.sourceWarehouseId()
+                .equals(request.destinationWarehouseId())) {
+
+            throw new BusinessException(
+                    "Source and destination warehouses must be different"
+            );
+        }
+
+        if (request.items() == null
+                || request.items().isEmpty()) {
+
+            throw new BusinessException(
+                    "Transfer must contain at least one product"
+            );
+        }
+
+        if (request.items().size() > MAX_TRANSFER_ITEMS) {
+
+            throw new BusinessException(
+                    "Transfer cannot contain more than "
+                            + MAX_TRANSFER_ITEMS
+                            + " products"
+            );
+        }
+
+        Set<Long> productIds = new HashSet<>();
+
+        for (StockTransferItemRequest item : request.items()) {
+
+            if (item == null) {
+
+                throw new BusinessException(
+                        "Transfer item cannot be null"
+                );
+            }
+
+            if (item.productId() == null
+                    || item.productId() <= 0) {
+
+                throw new BusinessException(
+                        "Valid product ID is required"
+                );
+            }
+
+            if (item.quantity() == null
+                    || item.quantity() <= 0) {
+
+                throw new BusinessException(
+                        "Transfer quantity must be positive"
+                );
+            }
+
+            if (!productIds.add(item.productId())) {
+
+                throw new BusinessException(
+                        "Duplicate product in transfer: "
+                                + item.productId()
+                );
+            }
+        }
+    }
+
+
+    // ==========================================
+    // FIND ACTIVE USER
+    // ==========================================
+
+    private User findActiveUser(Long userId) {
+
+        User user =
+                userRepository
+                        .findById(userId)
+                        .orElseThrow(() ->
+                                new ResourceNotFoundException(
+                                        "User not found: " + userId
+                                )
+                        );
+
+        if (!user.isActive()) {
+
+            throw new BusinessException(
+                    "User account is inactive"
+            );
+        }
+
+        return user;
+    }
+
+
+    // ==========================================
+    // NORMALIZE PAGINATION
+    // ==========================================
+
+    private Pageable normalizePageable(
+            Pageable pageable
+    ) {
+
+        Sort defaultSort = Sort.by(
+                Sort.Order.desc("createdAt"),
+                Sort.Order.desc("id")
+        );
+
+        if (pageable == null || pageable.isUnpaged()) {
+
+            return PageRequest.of(
+                    0,
+                    20,
+                    defaultSort
+            );
+        }
+
+        int page = Math.max(
+                0,
+                pageable.getPageNumber()
+        );
+
+        int size = Math.min(
+                MAX_PAGE_SIZE,
+                Math.max(1, pageable.getPageSize())
+        );
+
+        return PageRequest.of(
+                page,
+                size,
+                defaultSort
+        );
+    }
+}
+
+========== WarehouseStockService.java ==========
+package com.stockflow.service;
+
+import com.stockflow.dto.warehouse.WarehouseStockRequest;
+import com.stockflow.dto.warehouse.WarehouseStockResponse;
+import com.stockflow.dto.movement.StockMovementResponse;
+import com.stockflow.dto.warehouse.WarehouseStockSummaryResponse;
+import com.stockflow.entity.Warehouse;
+import com.stockflow.entity.WarehouseStock;
+import com.stockflow.entity.Product;
+import com.stockflow.entity.User;
+import com.stockflow.entity.StockMovement;
+
+import com.stockflow.enums.MovementType;
+
+import com.stockflow.exception.BusinessException;
+import com.stockflow.exception.DuplicateResourceException;
+import com.stockflow.exception.ResourceNotFoundException;
+import com.stockflow.exception.InsufficientStockException;
+
+import com.stockflow.mapper.WarehouseStockMapper;
+import com.stockflow.mapper.StockMovementMapper;
+
+import com.stockflow.repository.WarehouseRepository;
+import com.stockflow.repository.WarehouseStockRepository;
+import com.stockflow.repository.ProductRepository;
+import com.stockflow.repository.UserRepository;
+import com.stockflow.repository.StockMovementRepository;
+
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.PositiveOrZero;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
+
+import lombok.RequiredArgsConstructor;
+
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.validation.annotation.Validated;
+import org.springframework.security.access.prepost.PreAuthorize;
+
+import java.math.BigDecimal;
+import java.util.List;
+
+@Service
+@RequiredArgsConstructor
+@Validated
+@Transactional(readOnly = true)
+public class WarehouseStockService {
+
+    private final WarehouseStockRepository warehouseStockRepository;
+
+    private final WarehouseRepository warehouseRepository;
+
+    private final ProductRepository productRepository;
+
+    private final UserRepository userRepository;
+
+    private final StockMovementRepository stockMovementRepository;
+
+    private final WarehouseStockMapper warehouseStockMapper;
+
+    private final StockMovementMapper stockMovementMapper;
+
+    private final NotificationService notificationService;
+
+
+    // ==========================================
+    // CREATE WAREHOUSE STOCK
+    // ==========================================
+
+    @Transactional
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
+    public WarehouseStockResponse create(
+            @NotNull @Valid WarehouseStockRequest request
+    ) {
+
+        Warehouse warehouse =
+                findActiveWarehouseForUpdate(
+                        request.warehouseId()
+                );
+
+        Product product =
+                findActiveProductForUpdate(
+                        request.productId()
+                );
+
+        boolean exists =
+                warehouseStockRepository
+                        .existsByWarehouseIdAndProductId(
+                                warehouse.getId(),
+                                product.getId()
+                        );
+
+        if (exists) {
+
+            throw new DuplicateResourceException(
+                    "Product already exists in this warehouse"
+            );
+        }
+
+        WarehouseStock warehouseStock =
+                warehouseStockMapper.toEntity(
+                        request,
+                        warehouse,
+                        product
+                );
+
+        WarehouseStock savedStock =
+                warehouseStockRepository
+                        .saveAndFlush(warehouseStock);
+
+        return warehouseStockMapper.toResponse(savedStock);
+    }
+
+
+    // ==========================================
+    // UPDATE MINIMUM STOCK
+    // ==========================================
+
+    @Transactional
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
+    public WarehouseStockResponse updateMinStock(
+            @NotNull @Positive Long warehouseId,
+            @NotNull @Positive Long productId,
+            @NotNull @PositiveOrZero Integer minStock
+    ) {
+
+        findActiveWarehouseForUpdate(warehouseId);
+
+        findActiveProductForUpdate(productId);
+
+        WarehouseStock stock =
+                findStockForUpdate(
+                        warehouseId,
+                        productId
+                );
+
+        stock.setMinStock(minStock);
+
+        WarehouseStock savedStock =
+                warehouseStockRepository
+                        .saveAndFlush(stock);
+
+        return warehouseStockMapper.toResponse(savedStock);
+    }
+
+
+    // ==========================================
+    // GET STOCK BY ID
+    // ==========================================
+
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
+    public WarehouseStockResponse getById(
+            @NotNull @Positive Long id
+    ) {
+
+        WarehouseStock stock =
+                warehouseStockRepository
+                        .findDetailsById(id)
+                        .orElseThrow(() ->
+                                new ResourceNotFoundException(
+                                        "Warehouse stock not found: " + id
+                                )
+                        );
+
+        return warehouseStockMapper.toResponse(stock);
+    }
+
+
+    // ==========================================
+    // GET STOCKS BY WAREHOUSE
+    // ==========================================
+
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
+    public List<WarehouseStockResponse> getByWarehouse(
+            @NotNull @Positive Long warehouseId
+    ) {
+
+        findActiveWarehouse(warehouseId);
+
+        return warehouseStockRepository
+                .findActiveStocksByWarehouse(warehouseId)
+                .stream()
+                .map(warehouseStockMapper::toResponse)
+                .toList();
+    }
+
+
+    // ==========================================
+    // GET STOCKS BY PRODUCT
+    // ==========================================
+
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
+    public List<WarehouseStockResponse> getByProduct(
+            @NotNull @Positive Long productId
+    ) {
+
+        findActiveProduct(productId);
+
+        return warehouseStockRepository
+                .findStocksByProduct(productId)
+                .stream()
+                .map(warehouseStockMapper::toResponse)
+                .toList();
+    }
+
+
+    // ==========================================
+    // GET SPECIFIC STOCK
+    // ==========================================
+
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
+    public WarehouseStockResponse getStock(
+            @NotNull @Positive Long warehouseId,
+            @NotNull @Positive Long productId
+    ) {
+
+        findActiveWarehouse(warehouseId);
+
+        findActiveProduct(productId);
+
+        WarehouseStock stock =
+                warehouseStockRepository
+                        .findByWarehouseIdAndProductId(
+                                warehouseId,
+                                productId
+                        )
+                        .orElseThrow(() ->
+                                new ResourceNotFoundException(
+                                        "Product not found in this warehouse"
+                                )
+                        );
+
+        return warehouseStockMapper.toResponse(stock);
+    }
+
+
+    // ==========================================
+    // SEARCH PRODUCTS IN WAREHOUSE
+    // ==========================================
+
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
+    public List<WarehouseStockResponse> search(
+            @NotNull @Positive Long warehouseId,
+            String keyword
+    ) {
+
+        findActiveWarehouse(warehouseId);
+
+        if (keyword == null || keyword.isBlank()) {
+
+            return getByWarehouse(warehouseId);
+        }
+
+        String normalizedKeyword = keyword.trim();
+
+        if (normalizedKeyword.length() > 150) {
+
+            throw new BusinessException(
+                    "Search keyword is too long"
+            );
+        }
+
+        return warehouseStockRepository
+                .searchWarehouseStocks(
+                        warehouseId,
+                        normalizedKeyword
+                )
+                .stream()
+                .map(warehouseStockMapper::toResponse)
+                .toList();
+    }
+
+
+    // ==========================================
+    // LOW STOCKS
+    // ==========================================
+
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
+    public List<WarehouseStockResponse> getLowStocks() {
+
+        return warehouseStockRepository
+                .findLowStocks()
+                .stream()
+                .map(warehouseStockMapper::toResponse)
+                .toList();
+    }
+
+
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
+    public List<WarehouseStockResponse> getLowStocksByWarehouse(
+            @NotNull @Positive Long warehouseId
+    ) {
+
+        findActiveWarehouse(warehouseId);
+
+        return warehouseStockRepository
+                .findLowStocksByWarehouse(warehouseId)
+                .stream()
+                .map(warehouseStockMapper::toResponse)
+                .toList();
+    }
+
+
+    // ==========================================
+    // OUT OF STOCK
+    // ==========================================
+
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
+    public List<WarehouseStockResponse> getOutOfStocks() {
+
+        return warehouseStockRepository
+                .findOutOfStocks()
+                .stream()
+                .map(warehouseStockMapper::toResponse)
+                .toList();
+    }
+
+
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
+    public List<WarehouseStockResponse> getOutOfStocksByWarehouse(
+            @NotNull @Positive Long warehouseId
+    ) {
+
+        findActiveWarehouse(warehouseId);
+
+        return warehouseStockRepository
+                .findOutOfStocksByWarehouse(warehouseId)
+                .stream()
+                .map(warehouseStockMapper::toResponse)
+                .toList();
+    }
+
+
+    // ==========================================
+    // GLOBAL PRODUCT QUANTITY
+    // ==========================================
+
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'EMPLOYEE')")
+    public long getGlobalQuantity(
+            @NotNull @Positive Long productId
+    ) {
+
+        findActiveProduct(productId);
+
+        return warehouseStockRepository
+                .sumQuantityByProduct(productId);
+    }
+
+
+    // ==========================================
+    // TOTAL WAREHOUSE QUANTITY
+    // ==========================================
+
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'EMPLOYEE')")
+    public long getWarehouseQuantity(
+            @NotNull @Positive Long warehouseId
+    ) {
+
+        findActiveWarehouse(warehouseId);
+
+        return warehouseStockRepository
+                .sumQuantityByWarehouse(warehouseId);
+    }
+
+
+    // ==========================================
+    // GLOBAL TOTAL QUANTITY
+    // ==========================================
+
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
+    public long getTotalQuantity() {
+
+        return warehouseStockRepository
+                .sumTotalQuantity();
+    }
+
+
+    // ==========================================
+    // WAREHOUSE STOCK VALUE
+    // ==========================================
+
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
+    public BigDecimal getWarehouseStockValue(
+            @NotNull @Positive Long warehouseId
+    ) {
+
+        findActiveWarehouse(warehouseId);
+
+        return warehouseStockRepository
+                .calculateWarehouseStockValue(
+                        warehouseId
+                );
+    }
+
+
+    // ==========================================
+    // GLOBAL STOCK VALUE
+    // ==========================================
+
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
+    public BigDecimal getGlobalStockValue() {
+
+        return warehouseStockRepository
+                .calculateGlobalStockValue();
+    }
+
+
+    // ==========================================
+    // STOCK ENTRY
+    // ==========================================
+
+    @Transactional
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'EMPLOYEE')")
+    public StockMovementResponse entry(
+            @NotNull @Positive Long warehouseId,
+            @NotNull @Positive Long productId,
+            @NotNull @Positive Integer quantity,
+            @Size(max = 1000) String reason,
+            @NotNull @Positive Long userId
+    ) {
+
+        return executeMovement(
+                warehouseId,
+                productId,
+                MovementType.IN,
+                quantity,
+                reason,
+                userId
+        );
+    }
+
+
+    // ==========================================
+    // STOCK EXIT
+    // ==========================================
+
+    @Transactional
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'EMPLOYEE')")
+    public StockMovementResponse exit(
+            @NotNull @Positive Long warehouseId,
+            @NotNull @Positive Long productId,
+            @NotNull @Positive Integer quantity,
+            @Size(max = 1000) String reason,
+            @NotNull @Positive Long userId
+    ) {
+
+        return executeMovement(
+                warehouseId,
+                productId,
+                MovementType.OUT,
+                quantity,
+                reason,
+                userId
+        );
+    }
+
+
+    // ==========================================
+    // STOCK ADJUSTMENT
+    // ==========================================
+
+    @Transactional
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
+    public StockMovementResponse adjust(
+            @NotNull @Positive Long warehouseId,
+            @NotNull @Positive Long productId,
+            @NotNull @PositiveOrZero Integer targetQuantity,
+            @NotBlank @Size(max = 1000) String reason,
+            @NotNull @Positive Long userId
+    ) {
+
+        return executeMovement(
+                warehouseId,
+                productId,
+                MovementType.ADJUSTMENT,
+                targetQuantity,
+                reason,
+                userId
+        );
+    }
+
+
+    // ==========================================
+    // EXECUTE STOCK MOVEMENT
+    // ==========================================
+
+    private StockMovementResponse executeMovement(
+            Long warehouseId,
+            Long productId,
+            MovementType type,
+            Integer quantity,
+            String reason,
+            Long userId
+    ) {
+
+        // 1. Validate movement parameters
+
+        validateMovementParameters(
+                type,
+                quantity,
+                reason
+        );
+
+
+        // 2. Retrieve active user
+
+        User user = findActiveUser(userId);
+
+
+        // 3. Lock warehouse
+
+        Warehouse warehouse =
+                findActiveWarehouseForUpdate(
+                        warehouseId
+                );
+
+
+        // 4. Lock product
+
+        Product product =
+                findActiveProductForUpdate(
+                        productId
+                );
+
+
+        // 5. Lock or create warehouse stock
+
+        WarehouseStock stock =
+                warehouseStockRepository
+                        .findStockForUpdate(
+                                warehouseId,
+                                productId
+                        )
+                        .orElse(null);
+
+        if (stock == null) {
+
+            if (type == MovementType.OUT) {
+
+                throw new InsufficientStockException(
+                        "Product has no stock in this warehouse"
+                );
+            }
+
+            stock = createEmptyStock(
+                    warehouse,
+                    product
+            );
+        }
+
+
+        // 6. Read previous local quantity
+
+        int previousQuantity = stock.getQuantity();
+
+
+        // 7. Calculate new local quantity
+
+        int newQuantity = calculateNewQuantity(
+                previousQuantity,
+                quantity,
+                type
+        );
+
+
+        // 8. Calculate actual movement quantity
+
+        int movementQuantity;
+
+        if (type == MovementType.ADJUSTMENT) {
+
+            movementQuantity = Math.abs(
+                    newQuantity - previousQuantity
+            );
+
+            if (movementQuantity == 0) {
+
+                throw new BusinessException(
+                        "Adjustment does not change stock quantity"
+                );
+            }
+
+        } else {
+
+            movementQuantity = quantity;
+        }
+
+
+        // 9. Update local warehouse stock
+
+        stock.setQuantity(newQuantity);
+
+        warehouseStockRepository.saveAndFlush(stock);
+
+
+        // 10. Synchronize global product quantity
+
+        synchronizeLockedProduct(product);
+
+
+        // 11. Create immutable movement history
+
+        StockMovement movement =
+                StockMovement.builder()
+
+                        .product(product)
+
+                        .user(user)
+
+                        .warehouse(warehouse)
+
+                        .type(type)
+
+                        .quantity(movementQuantity)
+
+                        .previousQuantity(previousQuantity)
+
+                        .newQuantity(newQuantity)
+
+                        .reason(normalizeReason(reason))
+
+                        .build();
+
+        StockMovement savedMovement =
+                stockMovementRepository
+                        .saveAndFlush(movement);
+
+
+        // 12. Synchronize global notifications
+
+        notificationService.synchronizeStockAlert(product);
+
+
+        // 13. Return movement response
+
+        return stockMovementMapper.toResponse(
+                savedMovement
+        );
+    }
+
+
+    // ==========================================
+    // SYNCHRONIZE GLOBAL PRODUCT STOCK
+    // ==========================================
+
+    @Transactional
+    @PreAuthorize("hasRole('ADMIN')")
+    public long synchronizeGlobalStock(
+            @NotNull @Positive Long productId
+    ) {
+
+        Product product =
+                findActiveProductForUpdate(productId);
+
+        long globalQuantity =
+                synchronizeLockedProduct(product);
+
+        notificationService.synchronizeStockAlert(product);
+
+        return globalQuantity;
+    }
+
+
+    // ==========================================
+    // INTERNAL GLOBAL SYNCHRONIZATION
+    // ==========================================
+
+    private long synchronizeLockedProduct(
+            Product product
+    ) {
+
+        Long totalQuantity =
+                warehouseStockRepository
+                        .sumQuantityByProduct(
+                                product.getId()
+                        );
+
+        long globalQuantity =
+                totalQuantity == null
+                        ? 0L
+                        : totalQuantity;
+
+        if (globalQuantity < 0) {
+
+            throw new BusinessException(
+                    "Global stock cannot be negative"
+            );
+        }
+
+        if (globalQuantity > Integer.MAX_VALUE) {
+
+            throw new BusinessException(
+                    "Global stock exceeds maximum allowed quantity"
+            );
+        }
+
+        product.setQuantity(
+                Math.toIntExact(globalQuantity)
+        );
+
+        productRepository.saveAndFlush(product);
+
+        return globalQuantity;
+    }
+
+
+    // ==========================================
+    // CREATE EMPTY WAREHOUSE STOCK
+    // ==========================================
+
+    private WarehouseStock createEmptyStock(
+            Warehouse warehouse,
+            Product product
+    ) {
+
+        WarehouseStock stock =
+                WarehouseStock.builder()
+
+                        .warehouse(warehouse)
+
+                        .product(product)
+
+                        .quantity(0)
+
+                        .minStock(product.getMinStock())
+
+                        .build();
+
+        return warehouseStockRepository
+                .saveAndFlush(stock);
+    }
+
+
+    // ==========================================
+    // CALCULATE NEW QUANTITY
+    // ==========================================
+
+    private int calculateNewQuantity(
+            int previousQuantity,
+            int requestedQuantity,
+            MovementType type
+    ) {
+
+        return switch (type) {
+
+            case IN -> {
+
+                long result =
+                        (long) previousQuantity
+                                + requestedQuantity;
+
+                if (result > Integer.MAX_VALUE) {
+
+                    throw new BusinessException(
+                            "Warehouse stock exceeds maximum quantity"
+                    );
+                }
+
+                yield (int) result;
+            }
+
+            case OUT -> {
+
+                if (requestedQuantity > previousQuantity) {
+
+                    throw new InsufficientStockException(
+                            "Insufficient stock. Available: "
+                                    + previousQuantity
+                                    + ", requested: "
+                                    + requestedQuantity
+                    );
+                }
+
+                yield previousQuantity - requestedQuantity;
+            }
+
+            case ADJUSTMENT -> requestedQuantity;
+        };
+    }
+
+
+    // ==========================================
+    // VALIDATE MOVEMENT PARAMETERS
+    // ==========================================
+
+    private void validateMovementParameters(
+            MovementType type,
+            Integer quantity,
+            String reason
+    ) {
+
+        if (type == null) {
+
+            throw new BusinessException(
+                    "Movement type is required"
+            );
+        }
+
+        if (quantity == null) {
+
+            throw new BusinessException(
+                    "Movement quantity is required"
+            );
+        }
+
+        if (type == MovementType.ADJUSTMENT) {
+
+            if (quantity < 0) {
+
+                throw new BusinessException(
+                        "Adjustment quantity cannot be negative"
+                );
+            }
+
+            if (reason == null || reason.isBlank()) {
+
+                throw new BusinessException(
+                        "Adjustment reason is required"
+                );
+            }
+
+        } else {
+
+            if (quantity <= 0) {
+
+                throw new BusinessException(
+                        "Movement quantity must be positive"
+                );
+            }
+        }
+
+        if (reason != null && reason.length() > 1000) {
+
+            throw new BusinessException(
+                    "Movement reason is too long"
+            );
+        }
+    }
+
+
+    // ==========================================
+    // FIND ACTIVE WAREHOUSE
+    // ==========================================
+
+    private Warehouse findActiveWarehouse(Long id) {
+
+        Warehouse warehouse =
+                warehouseRepository
+                        .findById(id)
+                        .orElseThrow(() ->
+                                new ResourceNotFoundException(
+                                        "Warehouse not found: " + id
+                                )
+                        );
+
+        validateWarehouse(warehouse);
+
+        return warehouse;
+    }
+
+
+    // ==========================================
+    // LOCK ACTIVE WAREHOUSE
+    // ==========================================
+
+    private Warehouse findActiveWarehouseForUpdate(
+            Long id
+    ) {
+
+        Warehouse warehouse =
+                warehouseRepository
+                        .findByIdForUpdate(id)
+                        .orElseThrow(() ->
+                                new ResourceNotFoundException(
+                                        "Warehouse not found: " + id
+                                )
+                        );
+
+        validateWarehouse(warehouse);
+
+        return warehouse;
+    }
+
+
+    // ==========================================
+    // FIND ACTIVE PRODUCT
+    // ==========================================
+
+    private Product findActiveProduct(Long id) {
+
+        Product product =
+                productRepository
+                        .findById(id)
+                        .orElseThrow(() ->
+                                new ResourceNotFoundException(
+                                        "Product not found: " + id
+                                )
+                        );
+
+        validateProduct(product);
+
+        return product;
+    }
+
+
+    // ==========================================
+    // LOCK ACTIVE PRODUCT
+    // ==========================================
+
+    private Product findActiveProductForUpdate(
+            Long id
+    ) {
+
+        Product product =
+                productRepository
+                        .findByIdForUpdate(id)
+                        .orElseThrow(() ->
+                                new ResourceNotFoundException(
+                                        "Product not found: " + id
+                                )
+                        );
+
+        validateProduct(product);
+
+        return product;
+    }
+
+
+    // ==========================================
+    // LOCK WAREHOUSE STOCK
+    // ==========================================
+
+    private WarehouseStock findStockForUpdate(
+            Long warehouseId,
+            Long productId
+    ) {
+
+        return warehouseStockRepository
+                .findStockForUpdate(
+                        warehouseId,
+                        productId
+                )
+                .orElseThrow(() ->
+                        new ResourceNotFoundException(
+                                "Warehouse stock not found"
+                        )
+                );
+    }
+
+
+    // ==========================================
+    // FIND ACTIVE USER
+    // ==========================================
+
+    private User findActiveUser(Long userId) {
+
+        User user =
+                userRepository
+                        .findById(userId)
+                        .orElseThrow(() ->
+                                new ResourceNotFoundException(
+                                        "User not found: " + userId
+                                )
+                        );
+
+        if (!user.isActive()) {
+
+            throw new BusinessException(
+                    "User account is inactive"
+            );
+        }
+
+        return user;
+    }
+
+
+    // ==========================================
+    // VALIDATE WAREHOUSE
+    // ==========================================
+
+    private void validateWarehouse(
+            Warehouse warehouse
+    ) {
+
+        if (!warehouse.isActive()) {
+
+            throw new BusinessException(
+                    "Warehouse is archived: "
+                            + warehouse.getCode()
+            );
+        }
+    }
+
+
+    // ==========================================
+    // VALIDATE PRODUCT
+    // ==========================================
+
+    private void validateProduct(
+            Product product
+    ) {
+
+        if (!product.isActive()) {
+
+            throw new BusinessException(
+                    "Product is archived: "
+                            + product.getSku()
+            );
+        }
+    }
+
+
+    // ==========================================
+    // NORMALIZE REASON
+    // ==========================================
+
+    private String normalizeReason(String reason) {
+
+        if (reason == null || reason.isBlank()) {
+
+            return null;
+        }
+
+        return reason.trim();
+    }
+    // ==========================================
+// EMPLOYEE SAFE WAREHOUSE INVENTORY
+// ==========================================
+
+    @PreAuthorize(
+            "hasAnyRole('ADMIN', 'MANAGER', 'EMPLOYEE')"
+    )
+    public List<WarehouseStockSummaryResponse>
+    getWarehouseStockSummaries(Long warehouseId) {
+
+        return getByWarehouse(warehouseId)
+                .stream()
+                .map(WarehouseStockSummaryResponse::from)
+                .toList();
+    }
+
+// ==========================================
+// EMPLOYEE SAFE PRODUCT INVENTORY
+// ==========================================
+
+    @PreAuthorize(
+            "hasAnyRole('ADMIN', 'MANAGER', 'EMPLOYEE')"
+    )
+    public List<WarehouseStockSummaryResponse>
+    getProductStockSummaries(Long productId) {
+
+        return getByProduct(productId)
+                .stream()
+                .map(WarehouseStockSummaryResponse::from)
+                .toList();
+    }
+
+// ==========================================
+// EMPLOYEE SAFE STOCK SEARCH
+// ==========================================
+
+    @PreAuthorize(
+            "hasAnyRole('ADMIN', 'MANAGER', 'EMPLOYEE')"
+    )
+    public List<WarehouseStockSummaryResponse>
+    searchStockSummaries(Long warehouseId, String keyword) {
+
+        return search(warehouseId, keyword)
+                .stream()
+                .map(WarehouseStockSummaryResponse::from)
+                .toList();
+    }
+}
